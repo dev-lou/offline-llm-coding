@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Flappy Bird Clone</title>
+    <style>
+        body {
+            background-color: #1a1a1a;
+            color: #fff;
+            font-family: "Courier New", Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-top: 50px;
+        }
+        canvas {
+            background-color: #87CEEB; /* Sky blue */
+            border: 4px solid #fff;
+            /* Forces a crunchy pixel look on standard screens */
+            image-rendering: pixelated; 
+        }
+        h1 {
+            margin-bottom: 5px;
+            color: #FFD700;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>FLAPPY BIRD: by Lou </h1>
+    <p>Press SPACE or CLICK to flap.</p>
+    
+    <canvas id="gameCanvas" width="320" height="480"></canvas>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+
+        // Game State Variables
+        let frames = 0;
+        let score = 0;
+        let gameState = "START"; // States: START, PLAYING, GAME_OVER
+
+        // The "Pixel Art" Bird
+        const bird = {
+            x: 50,
+            y: 150,
+            width: 20,
+            height: 15,
+            velocity: 0,
+            gravity: 0.25,
+            jump: -4.6, // Tuned for classic Flappy Bird feel
+            
+            draw: function() {
+                // Body
+                ctx.fillStyle = "#FFFF00"; 
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+                
+                // Dead, soulless eye
+                ctx.fillStyle = "#000000"; 
+                ctx.fillRect(this.x + 12, this.y + 2, 4, 4);
+
+                // Beak
+                ctx.fillStyle = "#FF0000"; 
+                ctx.fillRect(this.x + this.width, this.y + 6, 8, 6);
+            },
+            
+            update: function() {
+                this.velocity += this.gravity;
+                this.y += this.velocity;
+
+                // Floor collision
+                if (this.y + this.height >= canvas.height - 40) {
+                    this.y = canvas.height - 40 - this.height;
+                    gameState = "GAME_OVER";
+                }
+                
+                // Ceiling collision
+                if (this.y <= 0) {
+                    this.y = 0;
+                    this.velocity = 0;
+                }
+            },
+            
+            flap: function() {
+                this.velocity = this.jump;
+            }
+        };
+
+        // The "Pixel Art" Pipes
+        const pipes = {
+            items: [],
+            width: 40,
+            gap: 110,
+            dx: 2, // Pipe movement speed
+            
+            draw: function() {
+                for (let i = 0; i < this.items.length; i++) {
+                    let p = this.items[i];
+                    
+                    // Main pipe color
+                    ctx.fillStyle = "#00FF00"; 
+                    
+                    // Top pipe
+                    ctx.fillRect(p.x, 0, this.width, p.top);
+                    // Bottom pipe
+                    ctx.fillRect(p.x, p.top + this.gap, this.width, canvas.height - p.top - this.gap - 40);
+                    
+                    // Fake pixel-art shading on the right edge
+                    ctx.fillStyle = "#006400"; 
+                    ctx.fillRect(p.x + this.width - 4, 0, 4, p.top);
+                    ctx.fillRect(p.x + this.width - 4, p.top + this.gap, 4, canvas.height - p.top - this.gap - 40);
+                }
+            },
+            
+            update: function() {
+                // Spawn new pipes
+                if (frames % 100 === 0) {
+                    let minHeight = 50;
+                    let maxHeight = canvas.height - 40 - this.gap - minHeight;
+                    let topHeight = Math.floor(Math.random() * (maxHeight - minHeight + 1) + minHeight);
+                    this.items.push({
+                        x: canvas.width,
+                        top: topHeight,
+                        passed: false
+                    });
+                }
+
+                for (let i = 0; i < this.items.length; i++) {
+                    let p = this.items[i];
+                    p.x -= this.dx;
+
+                    // Collision detection (AABB)
+                    let birdRight = bird.x + bird.width + 8; // +8 accounts for the beak
+                    let birdBottom = bird.y + bird.height;
+                    let pipeRight = p.x + this.width;
+
+                    if (birdRight > p.x && bird.x < pipeRight) {
+                        if (bird.y < p.top || birdBottom > p.top + this.gap) {
+                            gameState = "GAME_OVER";
+                        }
+                    }
+
+                    // Score calculation
+                    if (p.x + this.width < bird.x && !p.passed) {
+                        score++;
+                        p.passed = true;
+                    }
+
+                    // Memory cleanup
+                    if (p.x + this.width < 0) {
+                        this.items.shift();
+                        i--;
+                    }
+                }
+            },
+            
+            reset: function() {
+                this.items = [];
+            }
+        };
+
+        // Input Handling
+        function handleInput() {
+            if (gameState === "START") {
+                gameState = "PLAYING";
+                bird.flap();
+            } else if (gameState === "PLAYING") {
+                bird.flap();
+            } else if (gameState === "GAME_OVER") {
+                // Reset the game
+                bird.y = 150;
+                bird.velocity = 0;
+                pipes.reset();
+                score = 0;
+                frames = 0;
+                gameState = "START";
+            }
+        }
+
+        document.addEventListener("keydown", function(e) {
+            if (e.code === "Space") {
+                e.preventDefault(); // Stop spacebar from scrolling the page
+                handleInput();
+            }
+        });
+        canvas.addEventListener("mousedown", handleInput);
+
+        // Main Game Loop
+        function loop() {
+            // Clear screen
+            ctx.fillStyle = "#87CEEB";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            if (gameState === "START") {
+                bird.draw();
+                
+                // Ground
+                ctx.fillStyle = "#8B4513";
+                ctx.fillRect(0, canvas.height - 40, canvas.width, 40);
+
+                ctx.fillStyle = "black";
+                ctx.font = "bold 20px Courier New";
+                ctx.fillText("PRESS SPACE", 95, 240);
+            } 
+            else if (gameState === "PLAYING") {
+                pipes.update();
+                pipes.draw();
+                bird.update();
+                bird.draw();
+
+                // Ground
+                ctx.fillStyle = "#8B4513";
+                ctx.fillRect(0, canvas.height - 40, canvas.width, 40);
+                // Fake pixel grass
+                ctx.fillStyle = "#228B22";
+                ctx.fillRect(0, canvas.height - 40, canvas.width, 4);
+                
+                // Score
+                ctx.fillStyle = "white";
+                ctx.strokeStyle = "black";
+                ctx.lineWidth = 4;
+                ctx.font = "bold 40px Courier New";
+                ctx.strokeText(score, canvas.width / 2 - 15, 50);
+                ctx.fillText(score, canvas.width / 2 - 15, 50);
+                
+                frames++;
+            } 
+            else if (gameState === "GAME_OVER") {
+                pipes.draw();
+                bird.draw();
+                
+                // Ground
+                ctx.fillStyle = "#8B4513";
+                ctx.fillRect(0, canvas.height - 40, canvas.width, 40);
+
+                ctx.fillStyle = "red";
+                ctx.strokeStyle = "black";
+                ctx.lineWidth = 3;
+                ctx.font = "bold 30px Courier New";
+                ctx.strokeText("GAME OVER", 75, 220);
+                ctx.fillText("GAME OVER", 75, 220);
+                
+                ctx.fillStyle = "black";
+                ctx.font = "15px Courier New";
+                ctx.fillText("Click to restart", 85, 250);
+            }
+
+            requestAnimationFrame(loop);
+        }
+
+        // Kick off the loop
+        loop();
+    </script>
+</body>
+</html>
